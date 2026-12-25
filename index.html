@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b6e75">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>BGA-Assistant 0.6</title>
+<title>BGA-Assistant 0.8</title>
 <style>
 :root{color-scheme:light;--bg:#eef3f4;--card:#fff;--ink:#12282f;--line:#c5d3d7;--acc:#0b6e75;--warn:#fff1cc;--bad:#ffdcd6}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c20;--card:#172a30;--ink:#e6f0f2;--line:#35505a;--acc:#5cc4ca;--warn:#4a3c10;--bad:#5a231c}}
@@ -51,7 +51,7 @@ const field=(box,id,label,v='')=>$(box).insertAdjacentHTML('beforeend',`<label><
 const V=[['ph','pH',6.5,8],['pco2','pCO₂ (mmHg)',10,150],['hco3','HCO₃ (mmol/l)',3,60],['k','K (mmol/l)',1,10],['ca','Ca++ (mmol/l)',.3,3],['na','Na (mmol/l)',90,200],['cl','Cl (mmol/l)',50,160]];
 const D=[['dbic','Bic (mmol/l)',20,45],['dk','K (mmol/l)',0,5],['dca','Ca (mmol/l)',.5,2.5]];
 V.forEach(x=>field('vals',x[0],x[1]));D.forEach(x=>field('dial',x[0],x[1]));
-const DEF={'art. pH min':7.35,'art. pH max':7.45,'art. pCO2 min':35,'art. pCO2 max':45,'ven. pH min':7.31,'ven. pH max':7.41,'ven. pCO2 min':41,'ven. pCO2 max':51,'HCO3 min':22,'HCO3 max':26,'K min':3.5,'K max':5.0,'Ca min':1.12,'Ca max':1.32,'K crit min':3.0,'K crit max':6.5,'pH crit min':7.2,'pH crit max':7.55};
+const DEF={'art. pH min':7.35,'art. pH max':7.45,'art. pCO2 min':35,'art. pCO2 max':45,'ven. pH min':7.31,'ven. pH max':7.41,'ven. pCO2 min':41,'ven. pCO2 max':51,'HCO3 min':22,'HCO3 max':26,'K min':3.5,'K max':5.0,'Ca min':1.12,'Ca max':1.32,'K crit min':3.0,'K crit max':6.5,'pH crit min':7.2,'pH crit max':7.55,'HCO3 Ziel min':24};
 let saved={};try{saved=JSON.parse(localStorage.getItem('bgaLim2'))||{}}catch(e){}
 Object.keys(DEF).forEach((n,i)=>field('lim','L'+i,n,saved[n]??DEF[n]));
 const parse=s=>{s=s.trim().replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[,٫]/g,'.');return s===''?null:Number(s)};
@@ -83,8 +83,8 @@ function run(){
  const low=h!==null&&h<L['HCO3 min'],high=h!==null&&h>L['HCO3 max'];
  if(ok){
   if(ven){add('Venöse Probe: Werte nur orientierend, keine Kompensationsformeln.','نمونه وریدی است: فقط جهت‌نما، بدون فرمول جبران.');
-   if(low)add('Hinweis auf metabolische Azidose.','نشانهٔ اسیدوز متابولیک.','w');
-   if(high)add('Hinweis auf metabolische Alkalose oder Kompensation.','نشانهٔ آلکالوز متابولیک یا جبران.','w');
+   if(low&&!(ph>L['ven. pH max']))add('Hinweis auf metabolische Azidose.','نشانهٔ اسیدوز متابولیک.','w');
+   if(high&&!(ph!==null&&ph<L['ven. pH min']))add('Hinweis auf metabolische Alkalose oder Kompensation.','نشانهٔ آلکالوز متابولیک یا جبران.','w');
   }else if(ph!==null&&p!==null&&h!==null){
    const acid=ph<L['art. pH min'],alk=ph>L['art. pH max'],rh=p>L['art. pCO2 max'],rl=p<L['art. pCO2 min'];
    if(post)add('Nach Dialyse: Kompensation nur eingeschränkt beurteilbar.','بعد از دیالیز تفسیر جبران محدود است.','w');
@@ -103,10 +103,30 @@ function run(){
  const when=post?'nach':'vor';
  const q=(text,d,topic)=>o.push(`<div class="r w"><b>${t('Frage an den Arzt','سؤال از پزشک')} (${topic})</b><div dir="ltr" lang="de">${text}<br>Aktuelles Dialysat: ${d??'nicht angegeben'}<br>Entscheidung: ________</div></div>`);
  let n=o.length;
- if(ok&&(low||high))q(`HCO₃ ${when} Dialyse ${h} mmol/l. Soll das Dialysat-Bikarbonat angepasst werden?`,x.dbic,'Bicarbonat');
- if(k!==null&&(k<L['K min']||k>L['K max']))q(`K ${when} Dialyse ${k} mmol/l. Dialysat-Kalium anpassen? EKG nötig?`,x.dk,'K');
- if(ca!==null&&(ca<L['Ca min']||ca>L['Ca max']))q(`Ca++ ${when} Dialyse ${ca} mmol/l. Dialysat-Calcium anpassen?`,x.dca,'Ca');
- if(o.length===n)add('Aus den eingegebenen Werten ergibt sich keine Dialysat-Frage. Das heißt nicht, dass alles in Ordnung ist.','از مقادیر واردشده سؤالی دربارهٔ دیالیزات درنیامد. این به معنی تأیید وضعیت نیست.');
+ const qlow=h!==null&&h<L['HCO3 Ziel min'];
+ const against=ph!==null&&((qlow&&ph>L[pre+'pH max'])||(high&&ph<L[pre+'pH min']));
+ if(ok&&(qlow||high)){
+  const s=post?'Nach Dialyse gilt der Zielwert nicht direkt. Säure-Basen-Status prüfen?'
+   :against?`pH ${ph} spricht gegen eine Änderung nur nach HCO₃. Atmung/Ursache prüfen?`
+   :qlow&&x.dbic>=35?'Dialysat-Bikarbonat ist schon ≥35. Nicht weiter erhöhen, Ursachen prüfen?'
+   :qlow?`Unter Zielwert ${L['HCO3 Ziel min']}–${L['HCO3 max']}. Soll das Dialysat-Bikarbonat erhöht werden (nicht über 35)?`
+   :`Über Zielwert ${L['HCO3 Ziel min']}–${L['HCO3 max']}. Soll das Dialysat-Bikarbonat gesenkt werden?`;
+  q(`HCO₃ ${when} Dialyse ${h} mmol/l. ${s}`,x.dbic,'Bicarbonat')}
+ if(k!==null&&(k<L['K min']||k>L['K max'])){
+  const s=k<L['K min']?'Soll das Dialysat-Kalium erhöht werden? EKG nötig?'
+   :post?'Nach Dialyse erhöht: Probe und Ursache prüfen? EKG nötig?'
+   :x.dk!==null&&x.dk<=2?'Dialysat-Kalium nicht weiter senken (nicht unter 2). Ursachen und Dialysezeit prüfen? EKG nötig?'
+   :'Soll das Dialysat-Kalium gesenkt werden (nicht unter 2)? EKG nötig?';
+  q(`K ${when} Dialyse ${k} mmol/l. ${s}`,x.dk,'K')}
+ if(ca!==null&&(ca<L['Ca min']||ca>L['Ca max'])){
+  const lo=ca<L['Ca min'];
+  const s=lo&&x.dca>=1.5?'Dialysat-Calcium ist schon an der Obergrenze 1,5. Andere Ursachen prüfen?'
+   :!lo&&x.dca!==null&&x.dca<=1.25?'Dialysat-Calcium ist schon an der Untergrenze 1,25. Andere Ursachen prüfen?'
+   :lo?'Soll das Dialysat-Calcium erhöht werden (max. 1,5)? Leichte Hypokalzämie kann toleriert werden.'
+   :'Soll das Dialysat-Calcium gesenkt werden (min. 1,25)?';
+  q(`Ca++ ${when} Dialyse ${ca} mmol/l. ${s}`,x.dca,'Ca')}
+ add('Quellen: AWMF S1 090-005 (2026); Bikarbonat max. 35: Fachübersicht 2023.','منابع: راهنمای AWMF S1 090-005 (2026)؛ سقف 35 از مقالهٔ مروری 2023.');
+ if(o.length===n+1)add('Aus den eingegebenen Werten ergibt sich keine Dialysat-Frage. Das heißt nicht, dass alles in Ordnung ist.','از مقادیر واردشده سؤالی دربارهٔ دیالیزات درنیامد. این به معنی تأیید وضعیت نیست.');
  show();
 }
 function setLang(){
