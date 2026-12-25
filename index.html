@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="robots" content="noindex,nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b6e75">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>BGA-Assistant 0.6</title>
 <style>
 :root{color-scheme:light;--bg:#eef3f4;--card:#fff;--ink:#12282f;--line:#c5d3d7;--acc:#0b6e75;--warn:#fff1cc;--bad:#ffdcd6}
@@ -115,5 +118,6 @@ function setLang(){
 $('lang').onclick=()=>{lang=lang==='de'?'fa':'de';setLang()};
 $('go').onclick=run;setLang();
 </script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body>
 </html>
