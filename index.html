@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex,nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BGA-Assistant 0.6</title>
+<style>
+:root{color-scheme:light;--bg:#eef3f4;--card:#fff;--ink:#12282f;--line:#c5d3d7;--acc:#0b6e75;--warn:#fff1cc;--bad:#ffdcd6}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c20;--card:#172a30;--ink:#e6f0f2;--line:#35505a;--acc:#5cc4ca;--warn:#4a3c10;--bad:#5a231c}}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Tahoma,sans-serif}
+main{max-width:720px;margin:auto}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:20px 0 8px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label{font-size:.85rem}
+input,select{width:100%;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px}
+button{padding:10px 16px;font:inherit;font-weight:600;border:0;border-radius:6px;background:var(--acc);color:var(--bg)}
+#go{width:100%;margin-top:16px}
+.r{background:var(--card);border-inline-start:5px solid var(--acc);padding:10px 14px;margin:8px 0;border-radius:4px}
+.r.w{background:var(--warn)}.r.b{background:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+<button id="lang" type="button"></button>
+<h1>BGA-Assistant</h1>
+<p data-de="Lernversion, klinisch nicht validiert. Entscheidungen trifft der Arzt. Keine Patientendaten eingeben." data-fa="نسخهٔ آموزشی و تأییدنشده. تصمیم با پزشک است. اطلاعات بیمار وارد نکنید."></p>
+<div class="g">
+<label><span data-de="Probe" data-fa="محل نمونه"></span><select id="site">
+<option value="k" data-de="Dialysekatheter (venös)" data-fa="کاتتر دیالیز (وریدی)"></option>
+<option value="s" data-de="Shunt, arterielle Nadel" data-fa="شانت، سوزن شریانی"></option></select></label>
+<label><span data-de="Zeitpunkt" data-fa="زمان"></span><select id="time">
+<option value="pre" data-de="vor Dialyse" data-fa="قبل از دیالیز"></option>
+<option value="post" data-de="nach Dialyse" data-fa="بعد از دیالیز"></option></select></label>
+</div>
+<h2 data-de="BGA-Werte (leere Felder sind erlaubt)" data-fa="مقادیر (خالی گذاشتن مجاز است)"></h2><div class="g" id="vals"></div>
+<h2 data-de="Aktuelles Dialysat" data-fa="دیالیزات فعلی"></h2><div class="g" id="dial"></div>
+<details><summary data-de="Grenzwerte (vorläufig, mit Protokoll abgleichen)" data-fa="حدها (موقت، با پروتکل تطبیق دهید)"></summary><div class="g" id="lim"></div></details>
+<button id="go" type="button" data-de="BGA auswerten" data-fa="تحلیل BGA"></button>
+<div id="out" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let lang='de',done=false;
+const t=(de,fa)=>lang==='de'?de:fa;
+const field=(box,id,label,v='')=>$(box).insertAdjacentHTML('beforeend',`<label><span>${label}</span><input id="${id}" inputmode="decimal" dir="ltr" value="${v}"></label>`);
+const V=[['ph','pH',6.5,8],['pco2','pCO₂ (mmHg)',10,150],['hco3','HCO₃ (mmol/l)',3,60],['k','K (mmol/l)',1,10],['ca','Ca++ (mmol/l)',.3,3],['na','Na (mmol/l)',90,200],['cl','Cl (mmol/l)',50,160]];
+const D=[['dbic','Bic (mmol/l)',20,45],['dk','K (mmol/l)',0,5],['dca','Ca (mmol/l)',.5,2.5]];
+V.forEach(x=>field('vals',x[0],x[1]));D.forEach(x=>field('dial',x[0],x[1]));
+const DEF={'art. pH min':7.35,'art. pH max':7.45,'art. pCO2 min':35,'art. pCO2 max':45,'ven. pH min':7.31,'ven. pH max':7.41,'ven. pCO2 min':41,'ven. pCO2 max':51,'HCO3 min':22,'HCO3 max':26,'K min':3.5,'K max':5.0,'Ca min':1.12,'Ca max':1.32,'K crit min':3.0,'K crit max':6.5,'pH crit min':7.2,'pH crit max':7.55};
+let saved={};try{saved=JSON.parse(localStorage.getItem('bgaLim2'))||{}}catch(e){}
+Object.keys(DEF).forEach((n,i)=>field('lim','L'+i,n,saved[n]??DEF[n]));
+const parse=s=>{s=s.trim().replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[,٫]/g,'.');return s===''?null:Number(s)};
+function run(){
+ done=true;const o=[];
+ const add=(de,fa,c='')=>o.push(`<div class="r ${c}">${t(de,fa)}</div>`);
+ const show=()=>$('out').innerHTML=`<h2>${t('Ergebnis','نتیجه')}</h2>`+o.join('');
+ const L={};Object.keys(DEF).forEach((n,i)=>{const x=parse($('L'+i).value);L[n]=Number.isFinite(x)?x:DEF[n]});
+ try{localStorage.setItem('bgaLim2',JSON.stringify(L))}catch(e){}
+ const x={},missing=[];
+ for(const [id,n,a,b] of [...V,...D]){
+  const v=parse($(id).value),name=(id[0]==='d'?'Dialysat ':'')+n;
+  x[id]=null;
+  if(v===null){if(['ph','pco2','hco3','k','ca'].includes(id))missing.push(n.split(' ')[0])}
+  else if(v>=a&&v<=b)x[id]=v;
+  else add(`${name}: unplausibel, wird nicht bewertet.`,`${name}: نامعقول است و در تحلیل نیامد.`,'b');
+ }
+ const {ph,pco2:p,hco3:h,k,ca,na,cl}=x;
+ if([ph,p,h,k,ca].every(v=>v===null)){add('Bitte mindestens einen BGA-Wert eingeben.','حداقل یک مقدار وارد کنید.','w');return show()}
+ if(missing.length)add(`Nicht bewertet (fehlt oder ungültig): ${missing.join(', ')}`,`بررسی نشد (خالی یا نامعتبر): ${missing.join(', ')}`);
+ const ven=$('site').value==='k',post=$('time').value==='post',pre=ven?'ven. ':'art. ';
+ if((ph!==null&&(ph<L['pH crit min']||ph>L['pH crit max']))||(k!==null&&(k<L['K crit min']||k>L['K crit max'])))add('<b>Kritischer Wert: sofort den Arzt informieren.</b>','<b>مقدار بحرانی: فوراً پزشک را خبر کنید.</b>','b');
+ let ok=true;
+ if(ph!==null&&p!==null&&h!==null){const c=6.1+Math.log10(h/(.03*p));
+  if(Math.abs(c-ph)>.05){ok=false;add(`pH, pCO₂, HCO₃ passen nicht zusammen (berechnet ${c.toFixed(2)}). Eingabe oder Probe prüfen. Kein Säure-Basen-Muster.`,'سه عدد با هم سازگار نیستند؛ ورودی یا نمونه را بررسی کنید.','b')}}
+ const flag=(v,lo,hi,n)=>{if(v!==null){const s=v<lo?['erniedrigt','پایین']:v>hi?['erhöht','بالا']:['im Bereich','طبیعی'];add(`${n} ${v}: ${s[0]}`,`${n} ${v}: ${s[1]}`,s[0]==='im Bereich'?'':'w')}};
+ flag(ph,L[pre+'pH min'],L[pre+'pH max'],'pH');flag(p,L[pre+'pCO2 min'],L[pre+'pCO2 max'],'pCO₂');
+ flag(h,L['HCO3 min'],L['HCO3 max'],'HCO₃');flag(k,L['K min'],L['K max'],'K');flag(ca,L['Ca min'],L['Ca max'],'Ca++');
+ const low=h!==null&&h<L['HCO3 min'],high=h!==null&&h>L['HCO3 max'];
+ if(ok){
+  if(ven){add('Venöse Probe: Werte nur orientierend, keine Kompensationsformeln.','نمونه وریدی است: فقط جهت‌نما، بدون فرمول جبران.');
+   if(low)add('Hinweis auf metabolische Azidose.','نشانهٔ اسیدوز متابولیک.','w');
+   if(high)add('Hinweis auf metabolische Alkalose oder Kompensation.','نشانهٔ آلکالوز متابولیک یا جبران.','w');
+  }else if(ph!==null&&p!==null&&h!==null){
+   const acid=ph<L['art. pH min'],alk=ph>L['art. pH max'],rh=p>L['art. pCO2 max'],rl=p<L['art. pCO2 min'];
+   if(post)add('Nach Dialyse: Kompensation nur eingeschränkt beurteilbar.','بعد از دیالیز تفسیر جبران محدود است.','w');
+   const extra=(cond,de,fa)=>{if(cond)add('Zusätzlich möglich: '+de,'احتمال همزمان: '+fa,'w')};
+   if(acid&&low&&rh)add('Gemischte Azidose.','اسیدوز ترکیبی.','w');
+   else if(acid&&low){const e=1.5*h+8;add('Metabolische Azidose.','اسیدوز متابولیک.','w');extra(p>e+2,'respiratorische Azidose','اسیدوز تنفسی');extra(p<e-2,'respiratorische Alkalose','آلکالوز تنفسی')}
+   else if(acid&&rh){add('Respiratorische Azidose (akut/chronisch klinisch prüfen).','اسیدوز تنفسی (حاد یا مزمن؟).','w');extra(h<24+.1*(p-40)-2,'metabolische Azidose','اسیدوز متابولیک');extra(h>24+.4*(p-40)+2,'metabolische Alkalose','آلکالوز متابولیک')}
+   else if(alk&&high&&rl)add('Gemischte Alkalose.','آلکالوز ترکیبی.','w');
+   else if(alk&&high){const e=.7*h+21;add('Metabolische Alkalose.','آلکالوز متابولیک.','w');extra(p>e+2,'respiratorische Azidose','اسیدوز تنفسی');extra(p<e-2,'respiratorische Alkalose','آلکالوز تنفسی')}
+   else if(alk&&rl){add('Respiratorische Alkalose (akut/chronisch klinisch prüfen).','آلکالوز تنفسی (حاد یا مزمن؟).','w');extra(h<24-.45*(40-p)-2,'metabolische Azidose','اسیدوز متابولیک');extra(h>24-.2*(40-p)+2,'metabolische Alkalose','آلکالوز متابولیک')}
+   else if(!acid&&!alk&&((high&&rh)||(low&&rl)))add('pH normal: kompensierte oder gemischte Störung.','pH طبیعی: اختلال جبران‌شده یا ترکیبی.','w');
+   else if(acid||alk)add('pH auffällig ohne klares Muster: Messung prüfen.','الگوی روشنی نیست؛ اندازه‌گیری را بررسی کنید.','w');
+  }
+  if(na!==null&&cl!==null&&h!==null){const g=na-cl-h;add(`Anionenlücke ${g.toFixed(1)} (Orientierung 8–16)`,`شکاف آنیونی ${g.toFixed(1)} (حدود 8 تا 16)`,g>16?'w':'')}
+ }
+ const when=post?'nach':'vor';
+ const q=(text,d,topic)=>o.push(`<div class="r w"><b>${t('Frage an den Arzt','سؤال از پزشک')} (${topic})</b><div dir="ltr" lang="de">${text}<br>Aktuelles Dialysat: ${d??'nicht angegeben'}<br>Entscheidung: ________</div></div>`);
+ let n=o.length;
+ if(ok&&(low||high))q(`HCO₃ ${when} Dialyse ${h} mmol/l. Soll das Dialysat-Bikarbonat angepasst werden?`,x.dbic,'Bicarbonat');
+ if(k!==null&&(k<L['K min']||k>L['K max']))q(`K ${when} Dialyse ${k} mmol/l. Dialysat-Kalium anpassen? EKG nötig?`,x.dk,'K');
+ if(ca!==null&&(ca<L['Ca min']||ca>L['Ca max']))q(`Ca++ ${when} Dialyse ${ca} mmol/l. Dialysat-Calcium anpassen?`,x.dca,'Ca');
+ if(o.length===n)add('Aus den eingegebenen Werten ergibt sich keine Dialysat-Frage. Das heißt nicht, dass alles in Ordnung ist.','از مقادیر واردشده سؤالی دربارهٔ دیالیزات درنیامد. این به معنی تأیید وضعیت نیست.');
+ show();
+}
+function setLang(){
+ document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';
+ document.querySelectorAll('[data-de]').forEach(e=>e.textContent=e.dataset[lang]);
+ $('lang').textContent=t('فارسی','Deutsch');
+ if(done)run();
+}
+$('lang').onclick=()=>{lang=lang==='de'?'fa':'de';setLang()};
+$('go').onclick=run;setLang();
+</script>
+</body>
+</html>
