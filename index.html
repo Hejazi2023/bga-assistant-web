@@ -7,7 +7,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0b6e75">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>BGA-Assistant 0.8</title>
+<title>BGA-Assistant 0.9</title>
 <style>
 :root{color-scheme:light;--bg:#eef3f4;--card:#fff;--ink:#12282f;--line:#c5d3d7;--acc:#0b6e75;--warn:#fff1cc;--bad:#ffdcd6}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1c20;--card:#172a30;--ink:#e6f0f2;--line:#35505a;--acc:#5cc4ca;--warn:#4a3c10;--bad:#5a231c}}
@@ -47,11 +47,11 @@ button{padding:10px 16px;font:inherit;font-weight:600;border:0;border-radius:6px
 const $=id=>document.getElementById(id);
 let lang='de',done=false;
 const t=(de,fa)=>lang==='de'?de:fa;
-const field=(box,id,label,v='')=>$(box).insertAdjacentHTML('beforeend',`<label><span>${label}</span><input id="${id}" inputmode="decimal" dir="ltr" value="${v}"></label>`);
-const V=[['ph','pH',6.5,8],['pco2','pCO₂ (mmHg)',10,150],['hco3','HCO₃ (mmol/l)',3,60],['k','K (mmol/l)',1,10],['ca','Ca++ (mmol/l)',.3,3],['na','Na (mmol/l)',90,200],['cl','Cl (mmol/l)',50,160]];
+const field=(box,id,label,v='')=>$(box).insertAdjacentHTML('beforeend',`<label><span>${label}</span><input id="${id}" inputmode="${id==='be'?'text':'decimal'}" dir="ltr" value="${v}"></label>`);
+const V=[['ph','pH',6.5,8],['pco2','pCO₂ (mmHg)',10,150],['hco3','HCO₃ (mmol/l)',3,60],['k','K (mmol/l)',1,10],['ca','Ca++ (mmol/l)',.3,3],['na','Na (mmol/l)',90,200],['cl','Cl (mmol/l)',50,160],['hb','Hb (g/dl)',3,22],['glu','Glucose (mg/dl)',20,800],['lac','Lactat (mmol/l)',0,30],['be','BE (mmol/l)',-30,30]];
 const D=[['dbic','Bic (mmol/l)',20,45],['dk','K (mmol/l)',0,5],['dca','Ca (mmol/l)',.5,2.5]];
 V.forEach(x=>field('vals',x[0],x[1]));D.forEach(x=>field('dial',x[0],x[1]));
-const DEF={'art. pH min':7.35,'art. pH max':7.45,'art. pCO2 min':35,'art. pCO2 max':45,'ven. pH min':7.31,'ven. pH max':7.41,'ven. pCO2 min':41,'ven. pCO2 max':51,'HCO3 min':22,'HCO3 max':26,'K min':3.5,'K max':5.0,'Ca min':1.12,'Ca max':1.32,'K crit min':3.0,'K crit max':6.5,'pH crit min':7.2,'pH crit max':7.55,'HCO3 Ziel min':24};
+const DEF={'art. pH min':7.35,'art. pH max':7.45,'art. pCO2 min':35,'art. pCO2 max':45,'ven. pH min':7.31,'ven. pH max':7.41,'ven. pCO2 min':41,'ven. pCO2 max':51,'HCO3 min':22,'HCO3 max':26,'K min':3.5,'K max':5.0,'Ca min':1.12,'Ca max':1.32,'K crit min':3.0,'K crit max':6.5,'pH crit min':7.2,'pH crit max':7.55,'HCO3 Ziel min':24,'Hb min':10,'Hb max':12,'Glu min':70,'Glu max':200,'Lac max':2,'BE min':-2,'BE max':2};
 let saved={};try{saved=JSON.parse(localStorage.getItem('bgaLim2'))||{}}catch(e){}
 Object.keys(DEF).forEach((n,i)=>field('lim','L'+i,n,saved[n]??DEF[n]));
 const parse=s=>{s=s.trim().replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[,٫]/g,'.');return s===''?null:Number(s)};
@@ -69,8 +69,8 @@ function run(){
   else if(v>=a&&v<=b)x[id]=v;
   else add(`${name}: unplausibel, wird nicht bewertet.`,`${name}: نامعقول است و در تحلیل نیامد.`,'b');
  }
- const {ph,pco2:p,hco3:h,k,ca,na,cl}=x;
- if([ph,p,h,k,ca].every(v=>v===null)){add('Bitte mindestens einen BGA-Wert eingeben.','حداقل یک مقدار وارد کنید.','w');return show()}
+ const {ph,pco2:p,hco3:h,k,ca,na,cl,hb,glu,lac,be}=x;
+ if([ph,p,h,k,ca,hb,glu,lac,be].every(v=>v===null)){add('Bitte mindestens einen BGA-Wert eingeben.','حداقل یک مقدار وارد کنید.','w');return show()}
  if(missing.length)add(`Nicht bewertet (fehlt oder ungültig): ${missing.join(', ')}`,`بررسی نشد (خالی یا نامعتبر): ${missing.join(', ')}`);
  const ven=$('site').value==='k',post=$('time').value==='post',pre=ven?'ven. ':'art. ';
  if((ph!==null&&(ph<L['pH crit min']||ph>L['pH crit max']))||(k!==null&&(k<L['K crit min']||k>L['K crit max'])))add('<b>Kritischer Wert: sofort den Arzt informieren.</b>','<b>مقدار بحرانی: فوراً پزشک را خبر کنید.</b>','b');
@@ -125,8 +125,16 @@ function run(){
    :lo?'Soll das Dialysat-Calcium erhöht werden (max. 1,5)? Leichte Hypokalzämie kann toleriert werden.'
    :'Soll das Dialysat-Calcium gesenkt werden (min. 1,25)?';
   q(`Ca++ ${when} Dialyse ${ca} mmol/l. ${s}`,x.dca,'Ca')}
- add('Quellen: AWMF S1 090-005 (2026); Bikarbonat max. 35: Fachübersicht 2023.','منابع: راهنمای AWMF S1 090-005 (2026)؛ سقف 35 از مقالهٔ مروری 2023.');
- if(o.length===n+1)add('Aus den eingegebenen Werten ergibt sich keine Dialysat-Frage. Das heißt nicht, dass alles in Ordnung ist.','از مقادیر واردشده سؤالی دربارهٔ دیالیزات درنیامد. این به معنی تأیید وضعیت نیست.');
+ const none=o.length===n;
+ const ask=(topic,text)=>o.push(`<div class="r w"><b>${t('Frage an den Arzt','سؤال از پزشک')} (${topic})</b><div dir="ltr" lang="de">${text}<br>Entscheidung: ________</div></div>`);
+ flag(hb,L['Hb min'],L['Hb max'],'Hb');flag(glu,L['Glu min'],L['Glu max'],'Glucose');flag(be,L['BE min'],L['BE max'],'BE');
+ if(lac!==null)add(`Lactat ${lac}: ${lac>L['Lac max']?'erhöht':'im Bereich'}`,`Lactat ${lac}: ${lac>L['Lac max']?'بالا':'طبیعی'}`,lac>L['Lac max']?'w':'');
+ if(hb!==null&&hb<L['Hb min'])ask('Hb / EPO',`Hb aus BGA ${hb} g/dl. Hb im Labor kontrollieren; Eisenstatus und EPO-Dosis prüfen?`);
+ if(hb!==null&&hb>L['Hb max'])ask('Hb / EPO',`Hb aus BGA ${hb} g/dl. Hb im Labor kontrollieren; EPO-Dosis reduzieren?`);
+ if(glu!==null&&(glu<L['Glu min']||glu>L['Glu max']))ask('Glucose',`Glucose ${glu} mg/dl. Kontrolle und Maßnahme nötig?`);
+ if(lac!==null&&lac>L['Lac max'])ask('Lactat',`Lactat ${lac} mmol/l. Ursache abklären?`);
+ add('Quellen: AWMF S1 090-005 (2026); Bikarbonat max. 35: Fachübersicht 2023; Hb 10–12: Fachinformation Epoetin. Grenzen für Glucose, Lactat, BE vorläufig.','منابع: AWMF S1 (2026)؛ سقف 35: مقالهٔ 2023؛ Hb: برگهٔ دارو. حدهای Glucose، Lactat و BE موقت‌اند.');
+ if(none)add('Aus den eingegebenen Werten ergibt sich keine Dialysat-Frage. Das heißt nicht, dass alles in Ordnung ist.','از مقادیر واردشده سؤالی دربارهٔ دیالیزات درنیامد. این به معنی تأیید وضعیت نیست.');
  show();
 }
 function setLang(){
